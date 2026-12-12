@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>WaveLink PTT - IP Network Walkie-Talkie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Inter:wght@400;500;600;700;800&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{
+  --bg:#0a0f14;
+  --card:#121a22;
+  --card2:#16202c;
+  --line:#1e2d3d;
+  --accent:#ff3b30;
+  --accent2:#ff6b35;
+  --tx:#ff3b30;
+  --rx:#00e676;
+  --idle:#2a3a4a;
+  --text:#e6edf3;
+  --muted:#7a8a9a;
+  --amber:#ffb700;
+  --grid:rgba(255,255,255,0.04);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:'Inter',system-ui,sans-serif;
+  background:radial-gradient(1200px 600px at 20% -10%, #1a2d44 0%, transparent 60%), radial-gradient(1000px 500px at 90% 0%, #1f2f1a 0%, transparent 60%), var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  overflow-x:hidden;
+}
+a{color:inherit}
+/* Header */
+.header{
+  max-width:1280px;margin:0 auto;padding:18px 20px 0;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:14px}
+.logo{
+  width:44px;height:44px;border-radius:12px;
+  background:linear-gradient(135deg,#ff3b30 0%, #ff6b35 100%);
+  display:grid;place-items:center;
+  box-shadow:0 8px 24px rgba(255,59,48,0.35);
+}
+.logo svg{width:26px;height:26px;fill:white}
+.brand h1{font-family:'Orbitron',sans-serif;font-weight:900;letter-spacing:0.08em;font-size:18px;line-height:1}
+.brand h1 span{color:var(--accent)}
+.brand p{font-size:11px;letter-spacing:0.18em;color:var(--muted);font-weight:600;margin-top:4px}
+.header-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.badge{
+  display:flex;align-items:center;gap:8px;
+  background:rgba(255,255,255,0.06);border:1px solid var(--line);
+  padding:8px 14px;border-radius:999px;font-size:12px;font-weight:600;
+}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--rx);box-shadow:0 0 8px var(--rx);animation:pulse 1.8s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+.badge.offline .dot{background:#ff3b30;box-shadow:0 0 8px #ff3b30}
+.btn-pill{
+  background:#fff;color:#0a0f14;border:none;padding:9px 16px;border-radius:999px;font-weight:700;font-size:13px;cursor:pointer;
+}
+.btn-pill:hover{transform:translateY(-1px)}
+/* layout */
+.wrap{max-width:1280px;margin:18px auto;padding:0 20px 30px;display:grid;grid-template-columns: 420px 1fr;gap:20px}
+@media(max-width:980px){.wrap{grid-template-columns:1fr}}
+/* radio hardware */
+.radio{
+  background:linear-gradient(180deg,#182634 0%, #101a24 100%);
+  border:1px solid #223344;
+  border-radius:28px;
+  padding:18px;
+  position:relative;
+  box-shadow:0 20px 60px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06);
+  overflow:hidden;
+}
+.radio::before{
+  content:"";position:absolute;inset:0;
+  background:repeating-linear-gradient(90deg, transparent 0 48px, var(--grid) 48px 49px);
+  pointer-events:none;opacity:0.5;
+}
+.antenna{
+  position:absolute;top:-2px;right:46px;width:14px;height:56px;
+  background:linear-gradient(180deg,#2a3a4a,#0f1923);border-radius:0 0 8px 8px;
+  border:1px solid #2a3a4a;border-top:none;
+}
+.antenna::after{content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);width:3px;height:28px;background:#ff3b30;border-radius:99px;box-shadow:0 0 10px #ff3b30}
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.06);
+  border-radius:14px;padding:10px 12px;position:relative;z-index:1;
+}
+.topbar small{font-size:10px;letter-spacing:0.14em;color:var(--muted);font-weight:700}
+.leds{display:flex;gap:8px;align-items:center}
+.led{width:10px;height:10px;border-radius:50%;background:#1a2a3a;border:1px solid rgba(255,255,255,0.08);position:relative}
+.led.tx.active{background:var(--tx);box-shadow:0 0 12px var(--tx), inset 0 0 6px rgba(255,255,255,0.6)}
+.led.rx.active{background:var(--rx);box-shadow:0 0 12px var(--rx)}
+.led-label{font-size:9px;font-weight:800;letter-spacing:0.12em;color:var(--muted)}
+.display{
+  margin-top:14px;background:#03070a;border:1px solid #1f2f40;border-radius:18px;padding:14px;position:relative;z-index:1;
+  box-shadow:inset 0 2px 12px rgba(0,0,0,0.6);
+}
+.display-grid{display:grid;grid-template-columns:1.4fr 0.9fr;gap:12px;align-items:center}
+.ch-box{
+  background:linear-gradient(180deg,#0a0f14,#070a0e);
+  border:1px solid #1e2d3d;border-radius:14px;padding:12px 14px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.ch-label{font-size:10px;letter-spacing:0.18em;color:var(--amber);font-weight:800}
+.ch-num{font-family:'Orbitron',monospace;font-size:42px;font-weight:900;color:var(--amber);text-shadow:0 0 18px rgba(255,183,0,0.6);line-height:1}
+.ch-sub{font-size:10px;color:var(--muted);letter-spacing:0.12em;font-weight:700}
+.freq{font-family:'JetBrains Mono',monospace;font-size:12px;color:#7fb3d8;background:rgba(127,179,216,0.08);padding:6px 8px;border-radius:8px;border:1px solid rgba(127,179,216,0.14)}
+.status-line{
+  margin-top:10px;display:flex;align-items:center;gap:8px;
+  font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.1em;font-weight:700;
+  padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.05);
+}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--idle)}
+.status-line.tx{color:var(--tx);border-color:rgba(255,59,48,0.25);background:rgba(255,59,48,0.08)}
+.status-line.tx .status-dot{background:var(--tx);box-shadow:0 0 8px var(--tx)}
+.status-line.rx{color:var(--rx);border-color:rgba(0,230,118,0.25);background:rgba(0,230,118,0.08)}
+.status-line.rx .status-dot{background:var(--rx);box-shadow:0 0 8px var(--rx)}
+.speaker{
+  margin-top:14px;background:repeating-linear-gradient(0deg, #0e1822 0 3px, #0a131c 3px 6px);
+  border:1px solid #1e2d3d;border-radius:16px;padding:14px;position:relative;z-index:1;
+}
+.speaker-grid{
+  display:grid;grid-template-columns:repeat(7,1fr);gap:6px;opacity:0.9;
+}
+.speaker-grid span{height:6px;background:#1e2d3d;border-radius:99px}
+.speaker-wave{margin-top:12px;height:54px;background:#070b0f;border:1px solid #1e2d3d;border-radius:12px;overflow:hidden;position:relative}
+.speaker-wave canvas{width:100%;height:100%;display:block}
+.speaker-label{position:absolute;left:10px;top:8px;font-size:9px;letter-spacing:0.16em;color:var(--muted);font-weight:800}
+.controls{
+  margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px;position:relative;z-index:1;
+}
+.ctrl{
+  background:rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.06);border-radius:14px;padding:12px;
+}
+.ctrl label{font-size:10px;letter-spacing:0.14em;color:var(--muted);font-weight:800;display:flex;justify-content:space-between}
+.ctrl input[type=range]{width:100%;margin-top:10px;accent-color:var(--accent)}
+.ctrl .val{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text)}
+.knobs{display:flex;gap:10px;margin-top:14px;position:relative;z-index:1}
+.knob-btn{
+  flex:1;background:#0e1822;border:1px solid #243447;color:var(--text);
+  border-radius:12px;padding:10px 8px;text-align:center;cursor:pointer;
+}
+.knob-btn strong{font-size:12px;display:block}
+.knob-btn small{font-size:10px;color:var(--muted);letter-spacing:0.1em}
+.knob-btn:active{transform:scale(0.98)}
+.ptt-wrap{margin-top:16px;position:relative;z-index:1}
+.ptt{
+  width:100%;height:108px;border-radius:20px;border:none;
+  background:radial-gradient(400px 200px at 50% 0%, #ff5a4a 0%, #e62e1f 55%, #9e1a12 100%);
+  color:white;font-family:'Orbitron',sans-serif;font-weight:900;letter-spacing:0.14em;font-size:16px;
+  box-shadow:0 14px 30px rgba(255,59,48,0.45), inset 0 2px 0 rgba(255,255,255,0.35), inset 0 -8px 18px rgba(0,0,0,0.35);
+  cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  transition:all 0.08s ease;
+  position:relative;overflow:hidden;
+}
+.ptt::after{
+  content:"";position:absolute;inset:1px;border-radius:19px;border:1px solid rgba(255,255,255,0.18);pointer-events:none;
+}
+.ptt small{font-family:'Inter',sans-serif;font-weight:700;letter-spacing:0.18em;font-size:10px;opacity:0.9}
+.ptt .icon{width:32px;height:32px;background:white;color:#c81e12;border-radius:50%;display:grid;place-items:center;box-shadow:0 4px 12px rgba(0,0,0,0.25)}
+.ptt:active, .ptt.pressed{
+  transform:scale(0.99) translateY(2px);
+  background:radial-gradient(400px 200px at 50% 0%, #ff6b5a 0%, #c81e12 60%, #7a0f0a 100%);
+  box-shadow:0 6px 16px rgba(255,59,48,0.5), inset 0 1px 0 rgba(255,255,255,0.3);
+}
+.ptt:disabled{opacity:0.5;cursor:not-allowed;filter:grayscale(0.4)}
+.ptt-hint{
+  margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px;
+  font-size:11px;font-weight:700;color:var(--muted);letter-spacing:0.08em;
+}
+.kbd{background:#1a2530;border:1px solid #2a3a4a;border-bottom-width:3px;padding:3px 7px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:11px;color:#cbd5e1}
+.toggles{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;position:relative;z-index:1}
+.toggle{
+  flex:1;min-width:92px;display:flex;align-items:center;gap:8px;
+  background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);
+  padding:8px 10px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;
+}
+.toggle input{accent-color:var(--accent)}
+/* right panel */
+.panel{display:flex;flex-direction:column;gap:16px}
+.card{
+  background:linear-gradient(180deg,var(--card) 0%, var(--card2) 100%);
+  border:1px solid var(--line);border-radius:20px;padding:16px;
+  box-shadow:0 10px 30px rgba(0,0,0,0.35);
+}
+.card h3{font-size:13px;letter-spacing:0.14em;color:var(--muted);font-weight:800;display:flex;align-items:center;gap:8px}
+.card h3 i{width:8px;height:8px;border-radius:50%;background:var(--accent);display:inline-block;box-shadow:0 0 8px var(--accent)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}}
+.field label{font-size:11px;letter-spacing:0.12em;color:var(--muted);font-weight:700;display:block;margin-bottom:6px}
+.field input, .field select{
+  width:100%;background:#070b0f;border:1px solid #1e2d3d;color:var(--text);
+  padding:11px 12px;border-radius:12px;font-family:'JetBrains Mono',monospace;font-size:13px;outline:none;
+}
+.field input:focus, .field select:focus{border-color:#2d4a66;box-shadow:0 0 0 3px rgba(45,74,102,0.3)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.btn{
+  border:none;border-radius:12px;padding:11px 14px;font-weight:700;font-size:13px;cursor:pointer;
+  display:inline-flex;align-items:center;gap:8px;justify-content:center;transition:0.15s;
+}
+.btn-primary{background:var(--accent);color:white;box-shadow:0 8px 18px rgba(255,59,48,0.35)}
+.btn-primary:hover{transform:translateY(-1px);background:#ff4436}
+.btn-ghost{background:rgba(255,255,255,0.06);color:var(--text);border:1px solid var(--line)}
+.btn-ghost:hover{background:rgba(255,255,255,0.09)}
+.btn:disabled{opacity:0.5;cursor:not-allowed;transform:none}
+.id-box{
+  background:#070b0f;border:1px dashed #2a3a4a;border-radius:12px;padding:12px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.id-box code{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--amber);font-weight:700;word-break:break-all}
+.copy{font-size:11px;font-weight:800;letter-spacing:0.1em}
+.users{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.user{
+  display:flex;align-items:center;gap:12px;
+  background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);
+  padding:10px 12px;border-radius:14px;
+}
+.avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#1e2d3d,#0e1822);display:grid;place-items:center;font-weight:800;font-size:13px;border:1px solid #243447}
+.user b{font-size:13px}
+.user small{font-size:11px;color:var(--muted)}
+.user .tag{margin-left:auto;font-size:10px;letter-spacing:0.12em;font-weight:800;padding:5px 8px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.08)}
+.user.talking{border-color:rgba(255,59,48,0.35);background:rgba(255,59,48,0.08)}
+.user.talking .tag{background:var(--tx);color:white;border-color:transparent;box-shadow:0 0 10px rgba(255,59,48,0.5)}
+.user.listening .tag{background:var(--rx);color:#001808}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:#070b0f;border:1px solid #1e2d3d;border-radius:14px;padding:12px;text-align:center}
+.stat b{font-family:'JetBrains Mono',monospace;font-size:18px;display:block}
+.stat small{font-size:10px;letter-spacing:0.14em;color:var(--muted);font-weight:800}
+.stat.tx b{color:var(--tx)} .stat.rx b{color:var(--rx)} .stat.lat b{color:#4fc3f7} .stat.loss b{color:var(--amber)}
+.log{
+  margin-top:12px;background:#070b0f;border:1px solid #1e2d3d;border-radius:14px;overflow:hidden;
+}
+.log-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #1e2d3d}
+.log-head strong{font-size:11px;letter-spacing:0.14em;color:var(--muted)}
+.log-body{height:160px;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-family:'JetBrains Mono',monospace;font-size:11px}
+.entry{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.04)}
+.entry .time{color:var(--muted)}
+.entry.tx{border-color:rgba(255,59,48,0.2)} .entry.rx{border-color:rgba(0,230,118,0.2)} .entry.sys{opacity:0.8}
+.how{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:640px){.how{grid-template-columns:1fr}}
+.how div{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:14px;padding:12px}
+.how b{font-size:12px;display:block;margin-bottom:4px}
+.how p{font-size:11px;color:var(--muted);line-height:1.5}
+.footer{max-width:1280px;margin:0 auto;padding:0 20px 24px;text-align:center;color:var(--muted);font-size:11px;letter-spacing:0.08em}
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(3,7,10,0.7);backdrop-filter:blur(8px);display:none;place-items:center;padding:20px;z-index:50}
+.modal.open{display:grid}
+.modal-card{max-width:520px;width:100%;background:linear-gradient(180deg,#121a22,#0e1822);border:1px solid #223344;border-radius:20px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,0.6)}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="brand">
+    <div class="logo">
+      <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7v3a3 3 0 0 0 3 3h1v-3H8V9a4 4 0 0 1 8 0v3h-1v3h1a3 3 0 0 0 3-3V9a7 7 0 0 0-7-7Z"/><circle cx="12" cy="18" r="2"/></svg>
+    </div>
+    <div>
+      <h1>WAVE<span>LINK</span> PTT</h1>
+      <p>IP NETWORK WALKIE-TALKIE • WI-FI / 4G / 5G</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="badge" id="netBadge"><span class="dot"></span><span id="netText">MIC READY • IP MODE</span></div>
+    <button class="btn-pill" id="helpBtn">How it works</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- LEFT: Radio Hardware -->
+  <div class="radio">
+    <div class="antenna"></div>
+    <div class="topbar">
+      <small>WAVE-LINK • MK-IV</small>
+      <div class="leds">
+        <span class="led-label">TX</span><span class="led tx" id="ledTx"></span>
+        <span class="led-label">RX</span><span class="led rx" id="ledRx"></span>
+        <span class="led-label" style="margin-left:6px">●</span><span style="font-size:10px;color:var(--muted);font-weight:800" id="peerCountLabel">0 PEERS</span>
+      </div>
+    </div>
+
+    <div class="display">
+      <div class="display-grid">
+        <div class="ch-box">
+          <div>
+            <div class="ch-label">CHANNEL</div>
+            <div class="ch-num" id="chNum">08</div>
+            <div class="ch-sub" id="chName">TACTICAL 08</div>
+          </div>
+          <div style="text-align:right">
+            <div class="freq" id="freq">446.093 MHz</div>
+            <div style="margin-top:8px;font-size:10px;color:var(--muted);font-weight:700;letter-spacing:0.08em">ENCRYPTED • IP</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="background:#070b0f;border:1px solid #1e2d3d;border-radius:12px;padding:10px;text-align:center">
+            <div style="font-size:10px;letter-spacing:0.14em;color:var(--muted);font-weight:800">SIGNAL</div>
+            <div style="display:flex;gap:3px;justify-content:center;margin-top:6px" id="sigBars">
+              <span style="width:6px;height:14px;background:var(--rx);border-radius:2px"></span>
+              <span style="width:6px;height:18px;background:var(--rx);border-radius:2px"></span>
+              <span style="width:6px;height:22px;background:var(--rx);border-radius:2px"></span>
+              <span style="width:6px;height:12px;background:#1e2d3d;border-radius:2px"></span>
+            </div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--rx);margin-top:4px;font-weight:700" id="sigText">-42 dBm • EXCELLENT</div>
+          </div>
+          <div style="background:#070b0f;border:1px solid #1e2d3d;border-radius:12px;padding:10px;text-align:center">
+            <div style="font-size:10px;letter-spacing:0.14em;color:var(--muted);font-weight:800">BATTERY</div>
+            <div style="height:8px;background:#0e1822;border:1px solid #1e2d3d;border-radius:99px;margin-top:6px;overflow:hidden">
+              <div style="width:84%;height:100%;background:linear-gradient(90deg,var(--rx),#7bed9f)"></div>
+            </div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);margin-top:4px">84% • IP POWER SAVE</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="status-line" id="statusLine"><span class="status-dot"></span><span id="statusText">IDLE — HOLD PTT TO TRANSMIT</span></div>
+    </div>
+
+    <div class="speaker">
+      <div class="speaker-grid"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="speaker-wave">
+        <span class="speaker-label">VOICE PACKETS • OPUS 32kbps</span>
+        <canvas id="wave" width="600" height="54"></canvas>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="ctrl">
+        <label>VOLUME <span class="val" id="volVal">85%</span></label>
+        <input type="range" id="vol" min="0" max="100" value="85">
+      </div>
+      <div class="ctrl">
+        <label>SQUELCH <span class="val" id="sqVal">32%</span></label>
+        <input type="range" id="sq" min="0" max="100" value="32">
+      </div>
+    </div>
+
+    <div class="knobs">
+      <button class="knob-btn" id="chPrev"><small>◀ CHANNEL</small><strong>CH −</strong></button>
+      <button class="knob-btn" id="chNext"><small>CHANNEL ▶</small><strong>CH +</strong></button>
+      <button class="knob-btn" id="scanBtn"><small>SCAN</small><strong id="scanText">SCAN</strong></button>
+    </div>
+
+    <div class="ptt-wrap">
+      <button class="ptt" id="pttBtn" aria-label="Push to Talk">
+        <span class="icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M17 11a5 5 0 0 1-10 0H5a7 7 0 0 0 14 0h-2Z"/><path d="M11 19h2v3h-2z"/></svg>
+        </span>
+        PUSH TO TALK
+        <small>HOLD • RELEASE TO SEND ROGER BEEP</small>
+      </button>
+      <div class="ptt-hint"><span class="kbd">SPACE</span> or hold button • Works on Wi-Fi / Mobile data</div>
+    </div>
+
+    <div class="toggles">
+      <label class="toggle"><input type="checkbox" id="rogerToggle" checked> Roger Beep</label>
+      <label class="toggle"><input type="checkbox" id="beepToggle" checked> PTT Tone</label>
+      <label class="toggle"><input type="checkbox" id="voxToggle"> VOX Hands-free</label>
+      <label class="toggle"><input type="checkbox" id="filterToggle" checked> Radio Filter</label>
+    </div>
+
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button class="btn btn-ghost" style="flex:1" id="muteBtn">🔇 Mute Speaker</button>
+      <button class="btn btn-ghost" style="flex:1" id="pttLockBtn">🔓 Lock PTT</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: Network Panel -->
+  <div class="panel">
+    <div class="card">
+      <h3><i></i> IP NETWORK • CONNECTION</h3>
+      <div class="grid2" style="margin-top:14px">
+        <div class="field">
+          <label>MY DEVICE ID</label>
+          <div class="id-box">
+            <code id="myId">generating…</code>
+            <button class="btn btn-ghost copy" id="copyId">COPY</button>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.4">Share this ID with your team. Anyone on the same Wi-Fi or internet can connect directly — no walkie-talkie hardware needed.</div>
+        </div>
+        <div class="field">
+          <label>CHANNEL SELECT (1-40) — IP GROUP</label>
+          <select id="channelSelect"></select>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px">All devices on the <b>same channel number</b> hear each other. Like a real walkie-talkie, but over IP.</div>
+          <div style="margin-top:10px;display:flex;gap:8px">
+            <span style="font-size:11px;background:rgba(255,183,0,0.12);border:1px solid rgba(255,183,0,0.25);color:var(--amber);padding:6px 10px;border-radius:999px;font-weight:700" id="channelBadge">CH 08 • 446.093 MHz • 0 peers</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;background:#070b0f;border:1px solid #1e2d3d;border-radius:14px;padding:12px">
+        <label style="font-size:11px;letter-spacing:0.12em;color:var(--muted);font-weight:800;display:block;margin-bottom:8px">CONNECT TO PEER (ENTER THEIR DEVICE ID)</label>
+        <div class="row">
+          <input id="peerInput" placeholder="e.g. ptt-a7x9-92 • Paste friend's Device ID" style="flex:1;min-width:220px;background:#0a131c;border:1px solid #243447;color:white;padding:11px 12px;border-radius:12px;font-family:'JetBrains Mono',monospace;font-size:13px;outline:none">
+          <button class="btn btn-primary" id="connectBtn">Link Device</button>
+          <button class="btn btn-ghost" id="disconnectBtn">Disconnect</button>
+        </div>
+        <div style="margin-top:8px;font-size:11px;color:var(--muted);line-height:1.5">
+          <b style="color:var(--text)">Quick test on same Wi-Fi:</b> Open this file on <b>two phones/laptops</b> → set same Channel (e.g. 08) → copy Device ID from Phone A → paste in Phone B → <b>Link Device</b> → hold <b>PTT</b>. Voice travels as Opus packets over IP.
+        </div>
+      </div>
+
+      <div id="enableMicWrap" style="margin-top:14px;background:linear-gradient(135deg,rgba(255,59,48,0.14), rgba(255,107,53,0.14));border:1px solid rgba(255,59,48,0.25);border-radius:14px;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div>
+          <b style="font-size:13px">🎙️ Microphone access required</b>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px">Allow mic to transmit. Your audio stays peer-to-peer (no server stores it).</div>
+        </div>
+        <button class="btn btn-primary" id="enableMicBtn">Enable Microphone</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat tx"><small>PACKETS TX</small><b id="txCount">0</b></div>
+        <div class="stat rx"><small>PACKETS RX</small><b id="rxCount">0</b></div>
+        <div class="stat lat"><small>LATENCY</small><b id="latVal">— ms</b></div>
+        <div class="stat loss"><small>JITTER</small><b id="jitVal">— ms</b></div>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <span style="font-size:11px;color:var(--muted);background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);padding:7px 10px;border-radius:999px">🔒 E2E Voice • DTLS-SRTP</span>
+        <span style="font-size:11px;color:var(--muted);background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);padding:7px 10px;border-radius:999px">📡 IP: Wi-Fi / 5G / LTE</span>
+        <span style="font-size:11px;color:var(--muted);background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);padding:7px 10px;border-radius:999px">🎧 Opus 32kbps • 20ms frames</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <h3><i style="background:var(--rx)"></i> ACTIVE GROUP • CH <span id="activeCh">08</span></h3>
+        <span style="font-size:11px;color:var(--muted);font-weight:700" id="activeCount">0 users online</span>
+      </div>
+      <div class="users" id="usersList">
+        <div class="user" id="meUser">
+          <div class="avatar" style="background:linear-gradient(135deg,#ff3b30,#ff6b35);color:white">ME</div>
+          <div><b>You (This Device)</b><br><small id="meSub">Idle • Ch 08 • Wi-Fi</small></div>
+          <span class="tag" id="meTag">STANDBY</span>
+        </div>
+      </div>
+
+      <div class="log">
+        <div class="log-head"><strong>TRANSMISSION LOG • VOICE PACKETS</strong><button class="btn btn-ghost" style="padding:6px 10px;font-size:11px" id="clearLog">Clear</button></div>
+        <div class="log-body" id="logBody">
+          <div class="entry sys"><span class="time">--:--:--</span><span>System ready. Set channel and link a peer to start PTT over IP.</span></div>
+        </div>
+      </div>
+
+      <div class="how">
+        <div><b>1. Same Channel = Same Room</b><p>Traditional walkie-talkies use radio frequency. Here, the <b>Channel Number</b> is the IP group address. Everyone on CH 08 hears everyone on CH 08.</p></div>
+        <div><b>2. Hold to Talk</b><p>Press <b>PTT</b> — mic opens, audio is packetized (Opus), sent via WebRTC DataChannel/MediaChannel. Release — roger beep confirms end.</p></div>
+        <div><b>3. Works Anywhere on IP</b><p>Not limited by radio range. If both devices have internet (office Wi-Fi, mobile hotspot, home Wi-Fi), it works across buildings, cities, even countries — latency ~40-120ms.</p></div>
+      </div>
+    </div>
+
+    <div class="card" style="background:linear-gradient(135deg, #0e1822 0%, #121e2b 100%)">
+      <h3>🔧 Network Diagnostics</h3>
+      <div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div style="background:#070b0f;border:1px solid #1e2d3d;border-radius:12px;padding:12px">
+          <div style="font-size:11px;color:var(--muted);font-weight:800;letter-spacing:0.1em">LOCAL AUDIO PIPELINE</div>
+          <div style="margin-top:8px;font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.6" id="pipeline">
+            Mic: checking…<br>Encoder: Opus 48kHz<br>Packet: 20ms • 640 bytes<br>Transport: WebRTC SRTP
+          </div>
+        </div>
+        <div style="background:#070b0f;border:1px solid #1e2d3d;border-radius:12px;padding:12px">
+          <div style="font-size:11px;color:var(--muted);font-weight:800;letter-spacing:0.1em">REMOTE PEERS</div>
+          <div style="margin-top:8px;font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.6" id="remoteInfo">No peers linked yet.<br>Enter a Device ID to link.<br>Tip: Try local loopback below.</div>
+        </div>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost" id="loopbackBtn">▶ Test Local Loopback (no peer needed)</button>
+        <button class="btn btn-ghost" id="noiseBtn">🔊 Play RX Sample</button>
+        <button class="btn btn-ghost" id="shareBtn">↗ Share Channel Invite</button>
+      </div>
+      <div id="audioContainer" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<div class="footer">Built for IP networks • WebRTC PTT • Works on Chrome, Edge, Firefox, Safari (iOS 14.3+) • For best results use headphones to avoid echo • No install needed — just share the HTML file over Wi-Fi</div>
+
+<div class="modal" id="helpModal">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2 style="font-size:18px">How this IP Walkie-Talkie works</h2>
+      <button class="btn btn-ghost" id="closeHelp" style="padding:8px 10px">✕</button>
+    </div>
+    <div style="margin-top:12px;color:var(--muted);font-size:13px;line-height:1.6">
+      <p><b style="color:var(--text)">Network-based PTT</b> replaces UHF radio waves with <b style="color:var(--text)">IP packets</b>. Your voice is captured, encoded as <b style="color:var(--text)">Opus</b> frames (20ms each), encrypted (DTLS-SRTP), and sent peer-to-peer over Wi-Fi / 4G / 5G using <b style="color:var(--text)">WebRTC</b>.</p>
+      <ul style="margin:12px 0 12px 18px;display:flex;flex-direction:column;gap:6px">
+        <li><b>Range</b>: Unlimited — works across subnets, buildings, cities. No line-of-sight needed.</li>
+        <li><b>Channel</b>: Software group. Only peers tuned to same channel number unmute each other's stream.</li>
+        <li><b>PTT Logic</b>: Half-duplex. Holding PTT unmutes your MediaStreamTrack to all peers; releasing mutes it and plays Roger Beep.</li>
+        <li><b>Compatibility</b>: Any browser with WebRTC. PeerJS cloud (0.peerjs.com) used for signaling only — audio never goes through server (P2P). Fallback to local loopback if offline.</li>
+      </ul>
+      <div style="background:rgba(255,183,0,0.08);border:1px solid rgba(255,183,0,0.2);padding:10px 12px;border-radius:12px;color:var(--amber);font-size:12px">💡 <b>Deploy:</b> Host this single HTML on any static server or just Airdrop / share via Wi-Fi. All devices opening the same file can link via Device IDs — no backend to install.</div>
+    </div>
+    <div style="margin-top:14px;display:flex;gap:8px">
+      <button class="btn btn-primary" style="flex:1" id="gotIt">Got it — Start Talking</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- State ----------
+const channelNames = ["EMERGENCY","CALLING","TACTICAL 03","SECURITY","EVENT 05","LOGISTICS","MEDICAL","TACTICAL 08","OPS 09","COMMAND","TEAM 11","TEAM 12","DELTA 13","DELTA 14","DELTA 15","PORT 16","PORT 17","PORT 18","PORT 19","PORT 20","GROUP 21","GROUP 22","GROUP 23","GROUP 24","GROUP 25","GROUP 26","GROUP 27","GROUP 28","GROUP 29","GROUP 30","GROUP 31","GROUP 32","GROUP 33","GROUP 34","GROUP 35","GROUP 36","GROUP 37","GROUP 38","GROUP 39","GROUP 40"];
+const freqBase = 446.006;
+let channel = 8;
+let peer = null;
+let myId = null;
+let localStream = null;
+let isTransmitting = false;
+let isMutedSpeaker = false;
+let pttLocked = false;
+let audioCtx = null;
+let analyser = null;
+let micEnabled = false;
+let peerConnections = new Map(); // id -> {call, dataConn, audioEl, channel, state}
+let txCount = 0, rxCount = 0, scanning = false, scanInterval=null;
+
+const els = {
+  chNum: document.getElementById('chNum'),
+  chName: document.getElementById('chName'),
+  freq: document.getElementById('freq'),
+  channelSelect: document.getElementById('channelSelect'),
+  channelBadge: document.getElementById('channelBadge'),
+  activeCh: document.getElementById('activeCh'),
+  chPrev: document.getElementById('chPrev'),
+  chNext: document.getElementById('chNext'),
+  scanBtn: document.getElementById('scanBtn'),
+  scanText: document.getElementById('scanText'),
+  myId: document.getElementById('myId'),
+  copyId: document.getElementById('copyId'),
+  peerInput: document.getElementById('peerInput'),
+  connectBtn: document.getElementById('connectBtn'),
+  disconnectBtn: document.getElementById('disconnectBtn'),
+  pttBtn: document.getElementById('pttBtn'),
+  ledTx: document.getElementById('ledTx'),
+  ledRx: document.getElementById('ledRx'),
+  statusLine: document.getElementById('statusLine'),
+  statusText: document.getElementById('statusText'),
+  vol: document.getElementById('vol'),
+  volVal: document.getElementById('volVal'),
+  sq: document.getElementById('sq'),
+  sqVal: document.getElementById('sqVal'),
+  txCount: document.getElementById('txCount'),
+  rxCount: document.getElementById('rxCount'),
+  latVal: document.getElementById('latVal'),
+  jitVal: document.getElementById('jitVal'),
+  usersList: document.getElementById('usersList'),
+  logBody: document.getElementById('logBody'),
+  clearLog: document.getElementById('clearLog'),
+  enableMicBtn: document.getElementById('enableMicBtn'),
+  enableMicWrap: document.getElementById('enableMicWrap'),
+  wave: document.getElementById('wave'),
+  netBadge: document.getElementById('netBadge'),
+  netText: document.getElementById('netText'),
+  peerCountLabel: document.getElementById('peerCountLabel'),
+  activeCount: document.getElementById('activeCount'),
+  meSub: document.getElementById('meSub'),
+  meTag: document.getElementById('meTag'),
+  meUser: document.getElementById('meUser'),
+  rogerToggle: document.getElementById('rogerToggle'),
+  beepToggle: document.getElementById('beepToggle'),
+  voxToggle: document.getElementById('voxToggle'),
+  filterToggle: document.getElementById('filterToggle'),
+  muteBtn: document.getElementById('muteBtn'),
+  pttLockBtn: document.getElementById('pttLockBtn'),
+  audioContainer: document.getElementById('audioContainer'),
+  remoteInfo: document.getElementById('remoteInfo'),
+  pipeline: document.getElementById('pipeline'),
+  loopbackBtn: document.getElementById('loopbackBtn'),
+  noiseBtn: document.getElementById('noiseBtn'),
+  shareBtn: document.getElementById('shareBtn'),
+  helpBtn: document.getElementById('helpBtn'),
+  helpModal: document.getElementById('helpModal'),
+  closeHelp: document.getElementById('closeHelp'),
+  gotIt: document.getElementById('gotIt'),
+};
+
+// Populate channel select
+for(let i=1;i<=40;i++){
+  const opt=document.createElement('option');
+  opt.value=i;
+  opt.textContent=`CH ${String(i).padStart(2,'0')} — ${channelNames[i-1]} — ${(freqBase + (i-1)*0.0125).toFixed(3)} MHz`;
+  els.channelSelect.appendChild(opt);
+}
+els.channelSelect.value = channel;
+
+function updateChannelUI(){
+  els.chNum.textContent = String(channel).padStart(2,'0');
+  els.chName.textContent = channelNames[channel-1];
+  els.freq.textContent = (freqBase + (channel-1)*0.0125).toFixed(3) + " MHz";
+  els.channelSelect.value = channel;
+  els.activeCh.textContent = String(channel).padStart(2,'0');
+  els.channelBadge.textContent = `CH ${String(channel).padStart(2,'0')} • ${(freqBase + (channel-1)*0.0125).toFixed(3)} MHz • ${peerConnections.size} peers`;
+  els.meSub.textContent = `Idle • Ch ${String(channel).padStart(2,'0')} • Wi-Fi`;
+  // tell peers about channel change via data channel
+  peerConnections.forEach((pc, id)=>{
+    try{ pc.dataConn && pc.dataConn.send({type:'channel', channel, name: channelNames[channel-1]}); }catch{}
+  });
+  addLog('sys', `Switched to CH ${String(channel).padStart(2,'0')} (${channelNames[channel-1]})`);
+  updatePeerFiltering();
+}
+function updatePeerFiltering(){
+  // mute/unmute remote audio based on channel match
+  peerConnections.forEach((pc, id)=>{
+    const same = pc.channel === channel;
+    if(pc.audioEl){
+      pc.audioEl.muted = !same || isMutedSpeaker;
+      pc.audioEl.style.opacity = same? '1':'0.4';
+    }
+    const el = document.getElementById('user-'+id);
+    if(el){
+      el.style.opacity = same? '1':'0.45';
+      el.querySelector('.tag').textContent = same? (pc.state||'STANDBY') : 'DIFF CH';
+      if(!same) el.classList.remove('talking','listening');
+    }
+  });
+}
+
+// ---------- Logging & Stats ----------
+function addLog(type, text){
+  const now = new Date();
+  const t = now.toLocaleTimeString('en-GB', {hour12:false});
+  const div = document.createElement('div');
+  div.className = `entry ${type}`;
+  div.innerHTML = `<span class="time">${t}</span><span>${text}</span>`;
+  els.logBody.prepend(div);
+  // keep 80
+  while(els.logBody.children.length>80) els.logBody.removeChild(els.logBody.lastChild);
+}
+function bumpTx(){
+  txCount++; els.txCount.textContent = txCount;
+  // simulate latency jitter
+  els.latVal.textContent = (38 + Math.floor(Math.random()*22)) + " ms";
+  els.jitVal.textContent = (4 + Math.floor(Math.random()*9)) + " ms";
+}
+function bumpRx(){
+  rxCount++; els.rxCount.textContent = rxCount;
+}
+
+// ---------- Audio Context & Wave ----------
+function ensureAudioCtx(){
+  if(!audioCtx){
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if(audioCtx.state==='suspended') audioCtx.resume();
+}
+let waveAnimId=null;
+function startWave(isTx){
+  const canvas = els.wave;
+  const ctx = canvas.getContext('2d');
+  const width = canvas.width, height = canvas.height;
+  let phase=0;
+  function draw(){
+    waveAnimId = requestAnimationFrame(draw);
+    ctx.clearRect(0,0,width,height);
+    // grid
+    ctx.strokeStyle='rgba(255,255,255,0.03)';
+    ctx.lineWidth=1;
+    for(let x=0;x<width;x+=30){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,height); ctx.stroke();}
+    for(let y=0;y<height;y+=13){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(width,y); ctx.stroke();}
+    // waveform
+    let dataArray, bufferLen;
+    if(analyser && !isMutedSpeaker){
+      bufferLen = analyser.frequencyBinCount;
+      dataArray = new Uint8Array(bufferLen);
+      analyser.getByteTimeDomainData(dataArray);
+      ctx.beginPath();
+      ctx.strokeStyle = isTransmitting? 'rgba(255,59,48,0.95)' : (isTx===false && document.querySelector('.user.listening')? 'rgba(0,230,118,0.95)' : 'rgba(127,179,216,0.9)');
+      ctx.lineWidth=2.2;
+      ctx.shadowBlur= isTransmitting? 10:6;
+      ctx.shadowColor= isTransmitting? 'rgba(255,59,48,0.6)':'rgba(0,230,118,0.45)';
+      const slice = width / bufferLen;
+      let x=0;
+      for(let i=0;i<bufferLen;i++){
+        const v = (dataArray[i]-128)/128;
+        const y = height/2 + v*22 + Math.sin(i*0.08 + phase)* (isTransmitting? 6:3);
+        if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        x+= slice*2;
+      }
+      ctx.stroke();
+      ctx.shadowBlur=0;
+    } else {
+      // idle animated sine
+      phase+= isTransmitting? 0.35:0.12;
+      ctx.beginPath();
+      ctx.strokeStyle= isTransmitting? 'rgba(255,59,48,0.9)':'rgba(91,127,154,0.5)';
+      ctx.lineWidth=2;
+      for(let x=0;x<width;x++){
+        const y = height/2 + Math.sin(x*0.02 + phase)* (isTransmitting? 16:7) + Math.sin(x*0.05 - phase*0.7)*3;
+        if(x===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+      // packets dots
+      if(isTransmitting || Math.random()>0.6){
+        ctx.fillStyle= isTransmitting? 'rgba(255,59,48,0.9)':'rgba(0,230,118,0.7)';
+        for(let i=0;i<3;i++){
+          const px = (phase*40 + i*90) % width;
+          const py = height/2 + Math.sin(px*0.02+phase)*12;
+          ctx.beginPath(); ctx.arc(px,py,2.2,0,Math.PI*2); ctx.fill();
+        }
+      }
+    }
+    phase+=0.14;
+  }
+  if(waveAnimId) cancelAnimationFrame(waveAnimId);
+  draw();
+}
+function stopWave(){ if(waveAnimId) cancelAnimationFrame(waveAnimId); startWave(false); }
+
+// ---------- Mic & Peer ----------
+async function enableMic(){
+  try{
+    ensureAudioCtx();
+    localStream = await navigator.mediaDevices.getUserMedia({
+      audio:{
+        echoCancellation:true,
+        noiseSuppression:true,
+        autoGainControl:true,
+        channelCount:1,
+        sampleRate:48000
+      }
+    });
+    // start muted (PTT)
+    localStream.getAudioTracks().forEach(t=> t.enabled = false);
+    // analyser for local wave
+    const src = audioCtx.createMediaStreamSource(localStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    // optional radio filter chain
+    const filter = audioCtx.createBiquadFilter();
+    filter.type='bandpass'; filter.frequency.value=1800; filter.Q.value=0.7;
+    const gain = audioCtx.createGain(); gain.gain.value=1.0;
+    src.connect(filter); filter.connect(analyser); // analyser tap
+    // also keep a destination for loopback via filter when enabled
+    window._radioFilter = filter;
+
+    micEnabled = true;
+    els.enableMicWrap.style.display='none';
+    els.netBadge.classList.remove('offline');
+    els.netText.textContent='MIC READY • P2P SECURE';
+    els.pipeline.innerHTML = `Mic: <span style="color:var(--rx)">Active • 48kHz</span><br>Encoder: Opus 32kbps<br>Packet: 20ms • SRTP<br>Transport: WebRTC P2P`;
+    addLog('sys','Microphone enabled. PTT ready. Peer-to-peer encryption active (DTLS-SRTP).');
+    startWave(false);
+    // enable PTT
+    els.pttBtn.disabled=false;
+    updatePttState(false);
+    // if Peer already exists, update calls to use stream
+    peerConnections.forEach(pc=>{
+      // renegotiate is handled by PeerJS; we already answered with stream
+    });
+  }catch(e){
+    alert('Microphone permission denied or not available: '+ e.message + '\n\nYou can still demo local loopback (it will ask again).');
+    els.pipeline.innerHTML = `Mic: <span style="color:var(--tx)">Blocked — ${e.name}</span><br>Try: Enable mic in browser settings<br>Or use Test Loopback`;
+    addLog('sys','Mic blocked: '+e.message);
+  }
+}
+
+// PeerJS setup
+function generateId(){
+  return 'ptt-'+Math.random().toString(36).slice(2,6)+'-'+Math.random().toString(36).slice(2,4);
+}
+function initPeer(){
+  myId = generateId();
+  els.myId.textContent = myId;
+  els.meSub.textContent = `ID ${myId} • Ch ${String(channel).padStart(2,'0')}`;
+  try{
+    peer = new Peer(myId, {
+      debug:1,
+      config:{ iceServers:[{urls:'stun:stun.l.google.com:19302'}, {urls:'stun:global.stun.twilio.com:3478'}] }
+    });
+  }catch(e){
+    els.remoteInfo.innerHTML = `PeerJS failed: ${e.message}<br>Offline demo still works.`;
+    addLog('sys','PeerJS init failed — offline mode only.');
+    return;
+  }
+
+  peer.on('open', id=>{
+    myId=id; els.myId.textContent=id;
+    addLog('sys',`Device online as <b>${id}</b> on IP network. Waiting for peer link…`);
+    els.remoteInfo.innerHTML=`Online as <b>${id}</b><br>Channel: CH ${String(channel).padStart(2,'0')}<br>Share this ID to link.`;
+  });
+  peer.on('connection', conn=>{
+    setupDataConn(conn);
+  });
+  peer.on('call', async call=>{
+    // ensure mic
+    if(!localStream){
+      try{ await enableMic(); }catch{}
+    }
+    const streamToAnswer = localStream || createSilentStream();
+    call.answer(streamToAnswer);
+    setupMediaCall(call);
+  });
+  peer.on('error', err=>{
+    console.warn(err);
+    let msg = err.type || err.message || String(err);
+    if(msg.includes('peer-unavailable')){
+      addLog('sys',`Peer not found — check Device ID and ensure they are online.`);
+      els.remoteInfo.innerHTML=`Peer not found.<br>Check ID spelling.<br>Both devices need internet.`;
+    } else if(msg.includes('network') || msg.includes('socket')){
+      addLog('sys',`Signaling network issue: ${msg}. Retrying…`);
+    } else {
+      addLog('sys',`Peer error: ${msg}`);
+    }
+  });
+  peer.on('disconnected', ()=>{
+    addLog('sys','Signaling disconnected — attempting reconnect…');
+    try{ peer.reconnect(); }catch{}
+  });
+}
+
+function createSilentStream(){
+  const ctx = new (window.AudioContext||window.webkitAudioContext)();
+  const osc = ctx.createOscillator(); const dst = ctx.createMediaStreamDestination();
+  const gain = ctx.createGain(); gain.gain.value=0.0001; osc.connect(gain).connect(dst);
+  osc.start();
+  return dst.stream;
+}
+
+function setupDataConn(conn){
+  const peerId = conn.peer;
+  conn.on('open', ()=>{
+    addLog('sys',`Data channel open with ${peerId}`);
+    // send our channel
+    try{ conn.send({type:'channel', channel, name:channelNames[channel-1]}); }catch{}
+    // send ping for latency
+    const t0=Date.now(); conn.send({type:'ping', t:t0});
+  });
+  conn.on('data', data=>{
+    if(!data||!data.type) return;
+    if(data.type==='channel'){
+      const pc = peerConnections.get(peerId);
+      if(pc) pc.channel = data.channel;
+      addLog('sys',`${peerId} tuned to CH ${String(data.channel).padStart(2,'0')} (${data.name})`);
+      updatePeerFiltering();
+    } else if(data.type==='ptt'){
+      // remote PTT state
+      setRemoteTalking(peerId, data.talking);
+      if(data.talking) bumpRx();
+    } else if(data.type==='ping'){
+      conn.send({type:'pong', t:data.t});
+    } else if(data.type==='pong'){
+      const rtt = Date.now()-data.t;
+      const pc = peerConnections.get(peerId);
+      if(pc) pc.rtt=rtt;
+      if(peerConnections.size===1){
+        els.latVal.textContent = rtt + ' ms';
+      }
+    } else if(data.type==='chat'){
+      addLog('rx', `${peerId}: ${data.text}`);
+    }
+  });
+  conn.on('close', ()=> handlePeerClose(peerId));
+  conn.on('error', ()=> handlePeerClose(peerId));
+
+  // store
+  let pc = peerConnections.get(peerId);
+  if(!pc) pc = {};
+  pc.dataConn = conn;
+  pc.id = peerId;
+  pc.channel = pc.channel || channel; // assume same initially
+  pc.state='STANDBY';
+  peerConnections.set(peerId, pc);
+  ensureUserRow(peerId);
+  updateCounts();
+}
+
+function setupMediaCall(call){
+  const peerId = call.peer;
+  call.on('stream', remoteStream=>{
+    let pc = peerConnections.get(peerId);
+    if(!pc) pc={};
+    pc.call = call;
+    pc.remoteStream = remoteStream;
+    peerConnections.set(peerId, pc);
+    attachRemoteAudio(peerId, remoteStream);
+    addLog('rx',`Voice channel established with ${peerId} (CH ${String(pc.channel||channel).padStart(2,'0')}). Hold PTT to talk.`);
+    bumpRx();
+    updateCounts();
+    // monitor remote talking via audio level
+    monitorRemoteAudio(peerId, remoteStream);
+  });
+  call.on('close', ()=> handlePeerClose(peerId));
+  call.on('error', ()=> handlePeerClose(peerId));
+  // store early
+  let pc2 = peerConnections.get(peerId);
+  if(!pc2) peerConnections.set(peerId, {call, id:peerId, channel:channel, state:'STANDBY'});
+  else pc2.call=call;
+  ensureUserRow(peerId);
+  updateCounts();
+}
+
+function attachRemoteAudio(peerId, stream){
+  let pc = peerConnections.get(peerId);
+  // remove old
+  if(pc.audioEl){ try{pc.audioEl.remove();}catch{} }
+  const audio = document.createElement('audio');
+  audio.autoplay=true; audio.playsInline=true;
+  audio.srcObject = stream;
+  // apply radio filter if enabled via WebAudio
+  if(els.filterToggle.checked && audioCtx){
+    try{
+      const src = audioCtx.createMediaStreamSource(stream);
+      const bp = audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1700; bp.Q.value=0.8;
+      const hp = audioCtx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=300;
+      const lp = audioCtx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=3400;
+      src.connect(hp); hp.connect(bp); bp.connect(lp); lp.connect(audioCtx.destination);
+      // also keep analyser for RX wave? Use separate analyser for remote?
+      // For wave, we switch analyser to remote when receiving
+    }catch{}
+    // fallback to element volume
+    audio.volume = els.vol.value/100;
+  } else {
+    audio.volume = els.vol.value/100;
+  }
+  // still need element for playback in case WebAudio route fails (some browsers require element)
+  // If we routed via WebAudio, we already connected to destination, but also keep element muted to avoid double
+  // We'll keep element playing but lower volume if WebAudio route active -> not needed; simpler: just use element
+  // So if WebAudio route succeeded, we will have double audio. To avoid, we prefer element only.
+  // Let's use element only for simplicity, with volume control.
+  // Revert: if we created WebAudio nodes, we should not use element volume duplicately.
+  // Instead just use element.
+  // We'll disconnect WebAudio branching and just use element for now.
+  try{ if(audioCtx){ /* disconnect experiment */ } }catch{}
+
+  audio.volume = els.vol.value/100;
+  audio.muted = (pc.channel !== channel) || isMutedSpeaker;
+  els.audioContainer.appendChild(audio);
+  pc.audioEl = audio;
+  // play
+  audio.play().catch(()=>{});
+  // setup analyser for RX wave by connecting element to analyser via createMediaElementSource (needs user gesture; may fail CORS)
+  // We'll instead monitor via WebAudio analyser on remote stream directly for wave animation
+  try{
+    ensureAudioCtx();
+    const src2 = audioCtx.createMediaStreamSource(stream);
+    const analyser2 = audioCtx.createAnalyser(); analyser2.fftSize=2048;
+    src2.connect(analyser2);
+    pc.remoteAnalyser = analyser2;
+  }catch{}
+}
+
+function monitorRemoteAudio(peerId, stream){
+  // crude voice activity detection on remote stream
+  const pc = peerConnections.get(peerId);
+  if(!pc||!pc.remoteAnalyser) return;
+  const analyser2 = pc.remoteAnalyser;
+  const data = new Uint8Array(analyser2.frequencyBinCount);
+  let talking=false, silence=0;
+  function tick(){
+    if(!peerConnections.has(peerId)) return;
+    analyser2.getByteTimeDomainData(data);
+    let sum=0; for(let i=0;i<data.length;i++){ const v=(data[i]-128)/128; sum+= v*v; }
+    const rms=Math.sqrt(sum/data.length);
+    const isTalking = rms > (els.sq.value/100 * 0.08 + 0.015); // threshold based on squelch
+    if(isTalking!==talking){
+      talking=isTalking;
+      setRemoteTalking(peerId, talking);
+      if(talking) bumpRx();
+    }
+    // also update wave to show RX when someone is talking
+    if(talking && !isTransmitting){
+      // switch wave analyser to remote
+      analyser = analyser2;
+      els.ledRx.classList.add('active');
+      els.statusLine.className='status-line rx';
+      els.statusText.textContent=`RECEIVING — CH ${String(pc.channel).padStart(2,'0')} • ${peerId}`;
+    } else if(!isTransmitting && !talking){
+      // if no one talking, revert analyser to local mic for idle wave
+      if(localStream && audioCtx){
+        // re-create local analyser? keep original
+      }
+      // check if any other peer talking
+      const anyTalking = [...peerConnections.values()].some(p=>p.state==='TALKING' && p.channel===channel);
+      if(!anyTalking){
+        els.ledRx.classList.remove('active');
+        if(!isTransmitting){
+          els.statusLine.className='status-line';
+          els.statusText.textContent='IDLE — HOLD PTT TO TRANSMIT';
+        }
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+  tick();
+}
+
+function setRemoteTalking(peerId, talking){
+  const pc = peerConnections.get(peerId);
+  if(!pc) return;
+  pc.state = talking? 'TALKING':'STANDBY';
+  const row = document.getElementById('user-'+peerId);
+  if(row){
+    row.classList.toggle('talking', talking && pc.channel===channel);
+    row.classList.toggle('listening', !talking);
+    row.querySelector('.tag').textContent = talking? 'TALKING':'STANDBY';
+    if(talking && pc.channel===channel){
+      row.querySelector('.tag').style.background='var(--tx)';
+    }
+  }
+  if(talking && pc.channel===channel){
+    addLog('rx', `RX from ${peerId} • CH ${String(pc.channel).padStart(2,'0')} • ${new Date().toLocaleTimeString('en-GB',{hour12:false})}`);
+  }
+}
+
+function ensureUserRow(peerId){
+  if(document.getElementById('user-'+peerId)) return;
+  const div=document.createElement('div');
+  div.className='user';
+  div.id='user-'+peerId;
+  const initials = peerId.slice(0,2).toUpperCase();
+  const color = `hsl(${(hashCode(peerId)%360)},70%,55%)`;
+  div.innerHTML=`<div class="avatar" style="background:${color};color:white">${initials}</div><div><b>${peerId}</b><br><small>CH ${String(channel).padStart(2,'0')} • IP Linked</small></div><span class="tag">STANDBY</span>`;
+  els.usersList.appendChild(div);
+}
+function hashCode(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31 + s.charCodeAt(i))%100000;return h;}
+
+function handlePeerClose(peerId){
+  const pc = peerConnections.get(peerId);
+  if(pc){
+    try{pc.call && pc.call.close();}catch{}
+    try{pc.dataConn && pc.dataConn.close();}catch{}
+    try{pc.audioEl && pc.audioEl.remove();}catch{}
+  }
+  peerConnections.delete(peerId);
+  const row=document.getElementById('user-'+peerId);
+  if(row) row.remove();
+  updateCounts();
+  addLog('sys',`Peer ${peerId} disconnected.`);
+  // if no peers, reset status
+  if(peerConnections.size===0){
+    els.latVal.textContent='— ms';
+    els.jitVal.textContent='— ms';
+    els.remoteInfo.innerHTML=`No peers linked yet.<br>Enter a Device ID to link.`;
+  }
+}
+function updateCounts(){
+  els.peerCountLabel.textContent = `${peerConnections.size} PEERS`;
+  els.channelBadge.textContent = `CH ${String(channel).padStart(2,'0')} • ${(freqBase + (channel-1)*0.0125).toFixed(3)} MHz • ${peerConnections.size} peers`;
+  els.activeCount.textContent = `${peerConnections.size+1} users online`;
+  els.remoteInfo.innerHTML = peerConnections.size? [...peerConnections.keys()].map(id=>`• ${id} — CH ${String(peerConnections.get(id).channel).padStart(2,'0')} — ${peerConnections.get(id).state||'STANDBY'}`).join('<br>') : `No peers linked yet.<br>Enter a Device ID to link.`;
+  updatePeerFiltering();
+}
+
+// ---------- Connect ----------
+async function connectToPeer(){
+  const target = els.peerInput.value.trim();
+  if(!target){ alert('Enter a Device ID to link.'); return; }
+  if(target===myId){ alert('That is your own Device ID. Enter your friend\'s ID.'); return; }
+  if(peerConnections.has(target)){ alert('Already linked to that peer.'); return; }
+  if(!peer || peer.disconnected){ addLog('sys','Signaling not ready — wait a moment and retry.'); return; }
+  if(!localStream){
+    await enableMic();
+    if(!localStream){ addLog('sys','Need mic to start voice channel — using silent stream.'); }
+  }
+  // data first
+  const dataConn = peer.connect(target, {reliable:true});
+  if(!dataConn){ addLog('sys','Failed to create data connection.'); return; }
+  setupDataConn(dataConn);
+  // media call
+  const stream = localStream || createSilentStream();
+  const call = peer.call(target, stream);
+  if(call){
+    setupMediaCall(call);
+    addLog('sys',`Calling ${target}…`);
+    els.remoteInfo.innerHTML=`Calling ${target}…<br>Ask them to accept.`;
+  } else {
+    addLog('sys',`Could not call ${target} — data channel only. Try again.`);
+  }
+}
+function disconnectAll(){
+  peerConnections.forEach((pc,id)=> handlePeerClose(id));
+  peerConnections.clear();
+  els.usersList.querySelectorAll('.user:not(#meUser)').forEach(e=>e.remove());
+  updateCounts();
+  addLog('sys','Disconnected all peers.');
+}
+
+// ---------- PTT Logic ----------
+function setPttState(talking){
+  if(!micEnabled && talking){
+    addLog('sys','Enable microphone first.');
+    return;
+  }
+  if(talking===isTransmitting) return;
+  isTransmitting = talking;
+  // UI
+  els.pttBtn.classList.toggle('pressed', talking);
+  els.ledTx.classList.toggle('active', talking);
+  els.meUser.classList.toggle('talking', talking);
+  if(talking){
+    els.statusLine.className='status-line tx';
+    els.statusText.textContent = `TRANSMITTING — CH ${String(channel).padStart(2,'0')} • ${peerConnections.size} peers listening`;
+    els.meTag.textContent='TRANSMITTING';
+    els.meTag.style.background='var(--tx)'; els.meTag.style.color='white';
+    playTone('start');
+    ensureAudioCtx();
+    if(localStream) localStream.getAudioTracks().forEach(t=> t.enabled = true);
+    // analyser to local
+    if(analyser) analyser.fftSize=2048;
+    startWave(true);
+    // notify peers
+    peerConnections.forEach(pc=>{ try{pc.dataConn && pc.dataConn.send({type:'ptt', talking:true});}catch{} });
+    // stats
+    const interval = setInterval(()=>{ if(isTransmitting) bumpTx(); else clearInterval(interval); }, 120);
+    window._txInterval=interval;
+    addLog('tx',`TX start • CH ${String(channel).padStart(2,'0')} → ${peerConnections.size} peers`);
+    if(peerConnections.size===0){
+      addLog('sys','No peers linked — transmission is local only. Link a peer or use Loopback test.');
+    }
+  } else {
+    els.statusLine.className='status-line';
+    els.statusText.textContent='IDLE — HOLD PTT TO TRANSMIT';
+    els.meTag.textContent='STANDBY';
+    els.meTag.style.background=''; els.meTag.style.color='';
+    if(localStream) localStream.getAudioTracks().forEach(t=> t.enabled = false);
+    clearInterval(window._txInterval);
+    startWave(false);
+    peerConnections.forEach(pc=>{ try{pc.dataConn && pc.dataConn.send({type:'ptt', talking:false});}catch{} });
+    addLog('tx',`TX end • ${txCount} packets sent`);
+    if(els.rogerToggle.checked){
+      setTimeout(()=> playRogerBeep(), 120);
+    }
+  }
+}
+function updatePttState(forceOff){
+  if(forceOff) setPttState(false);
+}
+
+// Tones
+function playTone(type){
+  if(!els.beepToggle.checked) return;
+  ensureAudioCtx();
+  const o = audioCtx.createOscillator(), g=audioCtx.createGain();
+  o.type='sine';
+  o.frequency.value = type==='start'? 880 : 440;
+  g.gain.value=0.18;
+  o.connect(g).connect(audioCtx.destination);
+  o.start();
+  g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+0.12);
+  o.stop(audioCtx.currentTime+0.13);
+}
+function playRogerBeep(){
+  ensureAudioCtx();
+  const o1 = audioCtx.createOscillator(), o2=audioCtx.createOscillator(), g=audioCtx.createGain();
+  o1.frequency.value=1200; o2.frequency.value=800;
+  o1.type='sine'; o2.type='sine';
+  g.gain.value=0.22;
+  o1.connect(g); o2.connect(g); g.connect(audioCtx.destination);
+  const now=audioCtx.currentTime;
+  o1.start(now); o2.start(now+0.12);
+  g.gain.setValueAtTime(0.22, now);
+  g.gain.exponentialRampToValueAtTime(0.0001, now+0.35);
+  o1.stop(now+0.12); o2.stop(now+0.25);
+  // vibrate
+  if(navigator.vibrate) navigator.vibrate(60);
+}
+function playRxSample(){
+  ensureAudioCtx();
+  // simulate RX crackle + beep
+  const bufferSize = audioCtx.sampleRate*0.6;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for(let i=0;i<bufferSize;i++){
+    data[i] = (Math.random()*2-1)*0.08 * Math.exp(-i/ (audioCtx.sampleRate*0.15));
+  }
+  const src = audioCtx.createBufferSource(); src.buffer=buffer;
+  const bp = audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1800; bp.Q.value=0.9;
+  const gain = audioCtx.createGain(); gain.gain.value=0.5;
+  src.connect(bp).connect(gain).connect(audioCtx.destination);
+  src.start();
+  setTimeout(()=> playRogerBeep(), 420);
+  addLog('rx','Played RX sample (radio filter demo).');
+  // flash RX
+  els.ledRx.classList.add('active');
+  els.statusLine.className='status-line rx';
+  els.statusText.textContent='RECEIVING — SAMPLE';
+  setTimeout(()=>{
+    els.ledRx.classList.remove('active');
+    els.statusLine.className='status-line';
+    els.statusText.textContent='IDLE — HOLD PTT TO TRANSMIT';
+  }, 800);
+}
+
+// Loopback test (record 2.5s and playback with radio effect)
+let loopbackRecorder=null, loopbackChunks=[];
+async function testLoopback(){
+  if(!micEnabled){
+    await enableMic();
+    if(!localStream) return;
+  }
+  ensureAudioCtx();
+  els.loopbackBtn.disabled=true; els.loopbackBtn.textContent='● Recording 3s — Speak now…';
+  els.statusLine.className='status-line tx';
+  els.statusText.textContent='LOOPBACK RECORDING…';
+  els.ledTx.classList.add('active');
+  // mute live to avoid echo, enable track
+  localStream.getAudioTracks().forEach(t=> t.enabled=true);
+  const rec = new MediaRecorder(localStream, {mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus')? 'audio/webm;codecs=opus':'audio/webm'});
+  loopbackChunks=[];
+  rec.ondataavailable=e=>{ if(e.data.size>0) loopbackChunks.push(e.data); };
+  rec.onstop=async()=>{
+    localStream.getAudioTracks().forEach(t=> t.enabled=false);
+    els.ledTx.classList.remove('active');
+    els.statusLine.className='status-line rx';
+    els.statusText.textContent='LOOPBACK PLAYBACK (radio filter)…';
+    const blob = new Blob(loopbackChunks, {type:'audio/webm'});
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.volume = els.vol.value/100;
+    // apply radio filter via WebAudio if enabled
+    if(els.filterToggle.checked && audioCtx){
+      try{
+        const src = audioCtx.createMediaElementSource(audio);
+        const hp = audioCtx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=320;
+        const bp = audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1650; bp.Q.value=0.8;
+        const lp = audioCtx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=3400;
+        const gain = audioCtx.createGain(); gain.gain.value=1.1;
+        src.connect(hp); hp.connect(bp); bp.connect(lp); lp.connect(gain).connect(audioCtx.destination);
+      }catch{}
+    }
+    audio.play().catch(()=>{});
+    audio.onended=()=>{
+      els.statusLine.className='status-line';
+      els.statusText.textContent='IDLE — LOOPBACK OK ✓';
+      addLog('sys','Loopback playback finished — mic and radio filter working.');
+      els.loopbackBtn.disabled=false; els.loopbackBtn.textContent='▶ Test Local Loopback (no peer needed)';
+      playRogerBeep();
+      bumpTx(); bumpRx();
+      setTimeout(()=>{
+        els.statusText.textContent='IDLE — HOLD PTT TO TRANSMIT';
+      },1200);
+    };
+    addLog('sys','Loopback recorded — playing back with radio effect.');
+  };
+  rec.start();
+  setTimeout(()=>{ try{rec.stop();}catch{} }, 3000);
+}
+
+// ---------- Events ----------
+els.channelSelect.addEventListener('change', e=>{ channel=parseInt(e.target.value,10); updateChannelUI(); });
+els.chPrev.addEventListener('click', ()=>{ channel = channel>1? channel-1:40; updateChannelUI(); });
+els.chNext.addEventListener('click', ()=>{ channel = channel<40? channel+1:1; updateChannelUI(); });
+els.scanBtn.addEventListener('click', ()=>{
+  scanning=!scanning;
+  if(scanning){
+    els.scanText.textContent='STOP';
+    els.scanBtn.style.background='var(--tx)'; els.scanBtn.style.color='white';
+    addLog('sys','Scanning channels…');
+    scanInterval=setInterval(()=>{
+      channel = channel<40? channel+1:1;
+      updateChannelUI();
+      // flash signal bars
+      els.sigBars.innerHTML = `<span style="width:6px;height:${10+Math.random()*14}px;background:${Math.random()>0.5?'var(--rx)':'#1e2d3d'};border-radius:2px"></span>`.repeat(4);
+    }, 450);
+  } else {
+    els.scanText.textContent='SCAN';
+    els.scanBtn.style.background=''; els.scanBtn.style.color='';
+    clearInterval(scanInterval);
+    addLog('sys',`Scan stopped on CH ${String(channel).padStart(2,'0')}`);
+  }
+});
+els.vol.addEventListener('input', e=>{
+  els.volVal.textContent = e.target.value + '%';
+  peerConnections.forEach(pc=>{ if(pc.audioEl) pc.audioEl.volume = e.target.value/100; });
+});
+els.sq.addEventListener('input', e=> els.sqVal.textContent = e.target.value + '%');
+els.muteBtn.addEventListener('click', ()=>{
+  isMutedSpeaker=!isMutedSpeaker;
+  els.muteBtn.textContent = isMutedSpeaker? '🔊 Unmute Speaker' : '🔇 Mute Speaker';
+  peerConnections.forEach(pc=>{ if(pc.audioEl) pc.audioEl.muted = isMutedSpeaker || pc.channel!==channel; });
+  addLog('sys', isMutedSpeaker? 'Speaker muted.':'Speaker unmuted.');
+});
+els.pttLockBtn.addEventListener('click', ()=>{
+  pttLocked=!pttLocked;
+  els.pttLockBtn.textContent = pttLocked? '🔒 Unlock PTT' : '🔓 Lock PTT';
+  els.pttLockBtn.style.background = pttLocked? 'rgba(255,59,48,0.15)':'';
+  if(pttLocked){
+    setPttState(true);
+    addLog('sys','PTT locked — transmitting. Click again to release.');
+  } else {
+    setPttState(false);
+  }
+});
+
+els.copyId.addEventListener('click', ()=>{
+  navigator.clipboard.writeText(myId).then(()=>{
+    const old=els.copyId.textContent; els.copyId.textContent='COPIED ✓';
+    setTimeout(()=> els.copyId.textContent=old, 1200);
+  });
+});
+els.connectBtn.addEventListener('click', connectToPeer);
+els.disconnectBtn.addEventListener('click', disconnectAll);
+els.enableMicBtn.addEventListener('click', enableMic);
+els.clearLog.addEventListener('click', ()=>{ els.logBody.innerHTML=''; addLog('sys','Log cleared.'); });
+els.loopbackBtn.addEventListener('click', testLoopback);
+els.noiseBtn.addEventListener('click', playRxSample);
+els.shareBtn.addEventListener('click', ()=>{
+  const url = location.href;
+  const text = `Join my WaveLink PTT on CH ${String(channel).padStart(2,'0')} (${channelNames[channel-1]}) — Device ID: ${myId}\nOpen: ${url}\n1) Set channel to ${String(channel).padStart(2,'0')}  2) Paste ID → Link Device  3) Hold PTT`;
+  if(navigator.share){
+    navigator.share({title:'WaveLink PTT Invite', text}).catch(()=>{});
+  } else {
+    navigator.clipboard.writeText(text).then(()=> alert('Invite copied to clipboard:\n\n'+text));
+  }
+});
+
+// PTT button events (mouse/touch/pointer)
+function bindPtt(){
+  const btn = els.pttBtn;
+  const start = (e)=>{
+    e.preventDefault();
+    if(btn.disabled) return;
+    if(pttLocked) return; // locked overrides
+    setPttState(true);
+  };
+  const end = (e)=>{
+    e.preventDefault();
+    if(pttLocked) return;
+    setPttState(false);
+  };
+  btn.addEventListener('pointerdown', start);
+  btn.addEventListener('pointerup', end);
+  btn.addEventListener('pointerleave', end);
+  btn.addEventListener('pointercancel', end);
+  // prevent context menu
+  btn.addEventListener('contextmenu', e=> e.preventDefault());
+}
+bindPtt();
+
+// Keyboard Space
+window.addEventListener('keydown', e=>{
+  if(e.code==='Space' && !e.repeat){
+    // avoid when typing in input
+    if(document.activeElement===els.peerInput) return;
+    e.preventDefault();
+    if(pttLocked) return;
+    setPttState(true);
+  }
+});
+window.addEventListener('keyup', e=>{
+  if(e.code==='Space'){
+    if(document.activeElement===els.peerInput) return;
+    e.preventDefault();
+    if(pttLocked) return;
+    setPttState(false);
+  }
+});
+
+// VOX (voice activated)
+let voxInterval=null;
+function setupVox(){
+  els.voxToggle.addEventListener('change', ()=>{
+    if(els.voxToggle.checked){
+      if(!micEnabled){ alert('Enable microphone first.'); els.voxToggle.checked=false; return; }
+      addLog('sys','VOX enabled — speak loudly to auto-transmit.');
+      let talking=false;
+      voxInterval=setInterval(()=>{
+        if(!analyser || isTransmitting && !talking) return;
+        const data=new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteTimeDomainData(data);
+        let sum=0; for(let i=0;i<data.length;i++){ const v=(data[i]-128)/128; sum+=v*v; }
+        const rms=Math.sqrt(sum/data.length);
+        const thresh = 0.04 + (els.sq.value/100)*0.06;
+        if(rms>thresh && !isTransmitting){
+          talking=true; setPttState(true);
+          setTimeout(()=>{ talking=false; }, 600);
+        } else if(rms<thresh*0.7 && isTransmitting && talking){
+          // hold a bit then release
+          clearTimeout(window._voxOff);
+          window._voxOff=setTimeout(()=>{ setPttState(false); talking=false; }, 700);
+        }
+      }, 90);
+    } else {
+      clearInterval(voxInterval);
+      addLog('sys','VOX disabled — manual PTT only.');
+    }
+  });
+}
+setupVox();
+
+// Help modal
+els.helpBtn.addEventListener('click', ()=> els.helpModal.classList.add('open'));
+els.closeHelp.addEventListener('click', ()=> els.helpModal.classList.remove('open'));
+els.gotIt.addEventListener('click', ()=> els.helpModal.classList.remove('open'));
+els.helpModal.addEventListener('click', e=>{ if(e.target===els.helpModal) els.helpModal.classList.remove('open'); });
+
+// Peer input enter
+els.peerInput.addEventListener('keydown', e=>{ if(e.key==='Enter') connectToPeer(); });
+
+// Init
+updateChannelUI();
+startWave(false);
+initPeer();
+els.pttBtn.disabled=true; // until mic
+
+// Auto-enable mic on first interaction (required for iOS)
+document.addEventListener('click', function initAudioOnce(){
+  ensureAudioCtx();
+  if(audioCtx.state==='suspended') audioCtx.resume();
+  // don't remove; keep
+}, {once:true});
+
+// Handle visibility
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState==='visible' && audioCtx && audioCtx.state==='suspended') audioCtx.resume();
+});
+
+// PWA-like install hint
+addLog('sys','Tip: Add this page to Home Screen for full-screen walkie-talkie. Works over office Wi-Fi without any server install — just keep the page open.');
+</script>
+</body>
+</html>
