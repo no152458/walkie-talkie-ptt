@@ -610,7 +610,7 @@ function updatePeerFiltering(){
   peerConnections.forEach((pc, id)=>{
     const same = pc.channel === channel;
     if(pc.audioEl){
-      pc.audioEl.muted = !same || isMutedSpeaker;
+      applyRemoteLevel(pc);
       pc.audioEl.style.opacity = same? '1':'0.4';
     }
     const el = document.getElementById('user-'+id);
@@ -896,43 +896,47 @@ function setupMediaCall(call){
   updateCounts();
 }
 
+// Applies mute, volume and channel to one remote peer.
+// With Radio Filter on, the levels go to the gain node in the filter chain.
+// Otherwise they go to the <audio> element.
+function applyRemoteLevel(pc){
+  const vol = els.vol.value/100;
+  const on = pc.channel === channel && !isMutedSpeaker;
+  if(pc.gainNode){
+    pc.audioEl.volume = 1;
+    pc.audioEl.muted = false;
+    pc.gainNode.gain.value = on ? vol : 0;
+  } else if(pc.audioEl){
+    pc.audioEl.volume = vol;
+    pc.audioEl.muted = !on;
+  }
+}
+
 function attachRemoteAudio(peerId, stream){
   let pc = peerConnections.get(peerId);
   // remove old
-  if(pc.audioEl){ try{pc.audioEl.remove();}catch{} }
+  if(pc.audioEl){ try{pc.audioEl.pause(); pc.audioEl.remove();}catch{} }
+  if(pc.gainNode){ try{pc.gainNode.disconnect();}catch{} pc.gainNode = null; }
   const audio = document.createElement('audio');
   audio.autoplay=true; audio.playsInline=true;
   audio.srcObject = stream;
-  // apply radio filter if enabled via WebAudio
-  if(els.filterToggle.checked && audioCtx){
-    try{
-      const src = audioCtx.createMediaStreamSource(stream);
-      const bp = audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1700; bp.Q.value=0.8;
-      const hp = audioCtx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=300;
-      const lp = audioCtx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=3400;
-      src.connect(hp); hp.connect(bp); bp.connect(lp); lp.connect(audioCtx.destination);
-      // also keep analyser for RX wave? Use separate analyser for remote?
-      // For wave, we switch analyser to remote when receiving
-    }catch{}
-    // fallback to element volume
-    audio.volume = els.vol.value/100;
-  } else {
-    audio.volume = els.vol.value/100;
-  }
-  // still need element for playback in case WebAudio route fails (some browsers require element)
-  // If we routed via WebAudio, we already connected to destination, but also keep element muted to avoid double
-  // We'll keep element playing but lower volume if WebAudio route active -> not needed; simpler: just use element
-  // So if WebAudio route succeeded, we will have double audio. To avoid, we prefer element only.
-  // Let's use element only for simplicity, with volume control.
-  // Revert: if we created WebAudio nodes, we should not use element volume duplicately.
-  // Instead just use element.
-  // We'll disconnect WebAudio branching and just use element for now.
-  try{ if(audioCtx){ /* disconnect experiment */ } }catch{}
-
-  audio.volume = els.vol.value/100;
-  audio.muted = (pc.channel !== channel) || isMutedSpeaker;
   els.audioContainer.appendChild(audio);
   pc.audioEl = audio;
+  // Radio filter: route the element's audio through the filter chain instead of
+  // playing it directly. That leaves one playback path, so nothing plays twice.
+  ensureAudioCtx();
+  if(els.filterToggle.checked){
+    try{
+      const src = audioCtx.createMediaElementSource(audio);
+      const hp = audioCtx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=300;
+      const bp = audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1700; bp.Q.value=0.8;
+      const lp = audioCtx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=3400;
+      const gain = audioCtx.createGain();
+      src.connect(hp); hp.connect(bp); bp.connect(lp); lp.connect(gain); gain.connect(audioCtx.destination);
+      pc.gainNode = gain;
+    }catch{ pc.gainNode = null; }
+  }
+  applyRemoteLevel(pc);
   // play
   audio.play().catch(()=>{});
   // setup analyser for RX wave by connecting element to analyser via createMediaElementSource (needs user gesture; may fail CORS)
@@ -1027,6 +1031,7 @@ function handlePeerClose(peerId){
     try{pc.call && pc.call.close();}catch{}
     try{pc.dataConn && pc.dataConn.close();}catch{}
     try{pc.audioEl && pc.audioEl.remove();}catch{}
+    try{pc.gainNode && pc.gainNode.disconnect();}catch{}
   }
   peerConnections.delete(peerId);
   const row=document.getElementById('user-'+peerId);
@@ -1268,13 +1273,13 @@ els.scanBtn.addEventListener('click', ()=>{
 });
 els.vol.addEventListener('input', e=>{
   els.volVal.textContent = e.target.value + '%';
-  peerConnections.forEach(pc=>{ if(pc.audioEl) pc.audioEl.volume = e.target.value/100; });
+  peerConnections.forEach(pc=>{ if(pc.audioEl) applyRemoteLevel(pc); });
 });
 els.sq.addEventListener('input', e=> els.sqVal.textContent = e.target.value + '%');
 els.muteBtn.addEventListener('click', ()=>{
   isMutedSpeaker=!isMutedSpeaker;
   els.muteBtn.textContent = isMutedSpeaker? '🔊 Unmute Speaker' : '🔇 Mute Speaker';
-  peerConnections.forEach(pc=>{ if(pc.audioEl) pc.audioEl.muted = isMutedSpeaker || pc.channel!==channel; });
+  peerConnections.forEach(pc=>{ if(pc.audioEl) applyRemoteLevel(pc); });
   addLog('sys', isMutedSpeaker? 'Speaker muted.':'Speaker unmuted.');
 });
 els.pttLockBtn.addEventListener('click', ()=>{

@@ -27,6 +27,7 @@ A channel is a group. Devices on the same channel hear each other. Devices on a 
 
 - **Push to Talk** (or hold Space): transmits while held.
 - **Lock PTT**: keeps transmitting until you click again, so you don't have to hold the button.
+- **Radio Filter**: makes incoming voice sound band-limited, like a real radio. It applies to peers you link after turning it on.
 - **Roger Beep**: plays a short tone when you release PTT.
 - **PTT Tone**: plays a tone when you start transmitting.
 - **VOX Hands-free**: transmits automatically when you speak. The **Squelch** slider sets how loud you need to be.
@@ -71,10 +72,6 @@ Keep the page open and in the foreground. Phones may pause audio when the browse
 - The app uses public STUN servers only and has no TURN relay. On some networks, such as strict corporate firewalls and some mobile carriers, direct connections fail and voice will not get through.
 - Channels are a filter in the app, not a separate network. Each device still receives voice from every linked peer and mutes the ones on other channels.
 - Voice is encrypted in transit by WebRTC (DTLS-SRTP). Setup relies on the PeerJS signaling service, which does not handle audio.
-
-## Known issues
-
-- With **Radio Filter** on, incoming voice may play twice, once filtered and once unfiltered. Turn Radio Filter off during calls until this is fixed.
 
 ## Technical notes
 
